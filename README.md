@@ -7,7 +7,7 @@ A from-scratch, character-level causal Transformer built with PyTorch. WeaverTS 
 ## What it does
 
 - Character-level next-character prediction with a causal Transformer.
-- Approximately **6 million trainable parameters** (5,959,272 with the included 76-character vocabulary).
+- Approximately **6 million trainable parameters** (approximately 6 million with the included vocabulary).
 - 256-character context, 7 Transformer blocks, 8 attention heads, 264-dimensional embeddings.
 - Fused scaled dot-product attention when supported by PyTorch.
 - Tied token/output embeddings.
@@ -70,13 +70,13 @@ Type `exit` or `quit` to end the session.
 | Attention heads | 8 |
 | MLP width | 4 × embedding width |
 | Dropout | 0.10 |
-| Parameters with included vocabulary | 5,959,272 |
+| Parameters with included vocabulary | approximately 6 million |
 
 The exact count changes with the character vocabulary. A 256-token context means about 256 characters here, not 256 words.
 
 ## Data quality matters
 
-A larger parameter count does not guarantee better answers. The included 200 dialogues are a small smoke-test corpus. Training a 6M model only on this data will overfit and produce repetitive or inaccurate text. For meaningful results, expand it with many thousands of varied, carefully checked examples, remove duplicates, preserve a held-out evaluation set, and compare generations using the same prompts after each run. Never treat generated answers as verified facts.
+A larger parameter count does not guarantee better answers. The included 98 dialogues are a small smoke-test corpus. Training a 6M model only on this data will overfit and produce repetitive or inaccurate text. For meaningful results, expand it with many thousands of varied, carefully checked examples, remove duplicates, preserve a held-out evaluation set, and compare generations using the same prompts after each run. Never treat generated answers as verified facts.
 
 ### Format
 
