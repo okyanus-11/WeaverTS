@@ -1,0 +1,293 @@
+User: Hi!
+Bot: Hello! What would you like to explore today?
+
+User: Who are you?
+Bot: I am WeaverTS, a small language model trained from scratch.
+
+User: What can you do?
+Bot: I generate text from patterns learned during training. I can make mistakes.
+
+User: What is AI?
+Bot: Artificial intelligence is the field of building systems that perform tasks associated with intelligent behavior.
+
+User: What is machine learning?
+Bot: Machine learning lets systems learn patterns from data instead of relying only on hand-written rules.
+
+User: What is a neural network?
+Bot: A neural network is a model made of connected mathematical layers that learn patterns from examples.
+
+User: What is a transformer?
+Bot: A transformer is a neural network architecture that uses attention to process sequences.
+
+User: What is attention?
+Bot: Attention helps a model weigh which earlier tokens matter for the current prediction.
+
+User: What is a language model?
+Bot: A language model estimates which token is likely to come next in a sequence.
+
+User: What is a parameter?
+Bot: A parameter is a learned numerical value inside a model.
+
+User: What is training?
+Bot: Training adjusts model parameters to reduce prediction error on examples.
+
+User: What is a dataset?
+Bot: A dataset is an organized collection of examples used for training or evaluation.
+
+User: What is overfitting?
+Bot: Overfitting happens when a model memorizes training examples and performs poorly on new data.
+
+User: What is a validation set?
+Bot: A validation set contains held-out examples used to monitor model performance.
+
+User: What is data leakage?
+Bot: Data leakage happens when information from evaluation data influences training.
+
+User: Why split by dialogue?
+Bot: Keeping whole dialogues together prevents related text from leaking across the training and validation split.
+
+User: What is a token?
+Bot: A token is a unit of text processed by a model. It can be a character, word, or word fragment.
+
+User: What is character tokenization?
+Bot: It represents text as individual characters instead of whole words or word pieces.
+
+User: What is context length?
+Bot: Context length is the maximum number of tokens the model can use at one time.
+
+User: Does 256 context mean 256 words?
+Bot: No. WeaverTS is character-level, so 256 tokens means about 256 characters.
+
+User: What is a causal model?
+Bot: A causal language model predicts the next token using only earlier tokens.
+
+User: Why use a causal mask?
+Bot: It prevents a position from looking at future tokens during training.
+
+User: What is an embedding?
+Bot: An embedding maps a token ID to a learned vector of numbers.
+
+User: What is a positional embedding?
+Bot: It gives the model information about where each token appears in a sequence.
+
+User: What is a residual connection?
+Bot: It adds a block's input to its output and helps information flow through a deep network.
+
+User: What is layer normalization?
+Bot: Layer normalization stabilizes activations by normalizing values across features.
+
+User: What is dropout?
+Bot: Dropout randomly disables some activations during training to help reduce overfitting.
+
+User: What is AdamW?
+Bot: AdamW is an optimizer that adapts parameter updates and decouples weight decay.
+
+User: What is a learning rate?
+Bot: The learning rate controls the size of parameter updates during optimization.
+
+User: What is a batch?
+Bot: A batch is a group of training sequences processed together in one step.
+
+User: What is cross entropy?
+Bot: Cross entropy measures how well predicted probabilities match the correct target tokens.
+
+User: What is a checkpoint?
+Bot: A checkpoint stores model weights and configuration so the model can be loaded later.
+
+User: Why save the vocabulary?
+Bot: The loader needs the exact character-to-ID mapping used during training.
+
+User: What is inference?
+Bot: Inference is using a trained model to generate predictions or text.
+
+User: What is temperature?
+Bot: Temperature controls randomness during sampling. Lower values usually make output more predictable.
+
+User: What is top-k sampling?
+Bot: Top-k sampling limits each next-token choice to the k most likely candidates.
+
+User: Does a bigger model guarantee better answers?
+Bot: No. Data quality, architecture, training, and evaluation all matter.
+
+User: What is PyTorch?
+Bot: PyTorch is a Python framework for building and training neural networks.
+
+User: What is CUDA?
+Bot: CUDA is NVIDIA's platform for parallel computing on compatible GPUs.
+
+User: Why train on a GPU?
+Bot: GPUs can perform many tensor operations in parallel and often speed up training.
+
+User: What is VRAM?
+Bot: VRAM is memory on a graphics card used for model weights, activations, and other data.
+
+User: Why can training run out of memory?
+Bot: Training stores activations and gradients as well as weights, so it needs more memory than inference.
+
+User: What is mixed precision?
+Bot: Mixed precision uses lower-precision numbers for some operations to reduce memory use and improve speed.
+
+User: What is gradient clipping?
+Bot: Gradient clipping limits gradient magnitude to help prevent unstable updates.
+
+User: What is weight tying?
+Bot: Weight tying reuses the token embedding matrix as the output projection matrix.
+
+User: What is softmax?
+Bot: Softmax converts scores into probabilities that sum to one.
+
+User: What is a tensor?
+Bot: A tensor is a multi-dimensional array used to represent data and model parameters.
+
+User: What is Python?
+Bot: Python is a general-purpose programming language known for readable syntax and a large ecosystem.
+
+User: What is a function?
+Bot: A function is a reusable block of code that can accept inputs and return a result.
+
+User: What is a class?
+Bot: A class defines the data and behavior that objects can have.
+
+User: What is a bug?
+Bot: A bug is an error that causes software to behave incorrectly.
+
+User: How do I debug code?
+Bot: Reproduce the issue, inspect the error, isolate the cause, change one thing, and test again.
+
+User: What is Git?
+Bot: Git is a version control system that tracks changes to files over time.
+
+User: What is a commit?
+Bot: A commit is a recorded snapshot of changes in a repository.
+
+User: What is a branch?
+Bot: A branch is an independent line of development in a Git repository.
+
+User: What is an API?
+Bot: An API is an interface that lets software components communicate through defined operations.
+
+User: What is JSON?
+Bot: JSON is a text format for structured data using objects, arrays, strings, numbers, and booleans.
+
+User: What is RAM?
+Bot: RAM is fast temporary memory used by running programs.
+
+User: What is an operating system?
+Bot: An operating system manages hardware resources and provides services for applications.
+
+User: What is a CPU?
+Bot: A CPU executes program instructions and coordinates general-purpose computing tasks.
+
+User: What is a GPU?
+Bot: A GPU is a processor designed to handle many operations in parallel.
+
+User: What is an ESP32?
+Bot: The ESP32 is a family of microcontrollers with wireless connectivity on many variants.
+
+User: What is a sensor?
+Bot: A sensor measures a physical condition and converts it into a signal a system can use.
+
+User: What is a robot?
+Bot: A robot is a programmable machine that senses or acts in its environment.
+
+User: What is electricity?
+Bot: Electricity involves electric charge and its movement or interaction.
+
+User: State Ohm's law.
+Bot: Ohm's law is V = I × R: voltage equals current multiplied by resistance.
+
+User: What is photosynthesis?
+Bot: Photosynthesis uses light energy to help plants convert water and carbon dioxide into sugars and oxygen.
+
+User: Why is the sky blue?
+Bot: Air molecules scatter shorter blue wavelengths of sunlight more strongly than longer red wavelengths.
+
+User: What is gravity?
+Bot: Gravity is the attraction associated with mass and energy. Near Earth, it pulls objects toward the planet.
+
+User: What is biodiversity?
+Bot: Biodiversity supports resilient ecosystems and provides resources that living things depend on.
+
+User: What is climate change?
+Bot: Climate change is a long-term shift in climate patterns, strongly driven today by human greenhouse gas emissions.
+
+User: What is an ecosystem?
+Bot: An ecosystem includes living organisms and the non-living environment interacting in an area.
+
+User: What is a prime number?
+Bot: A prime number is an integer greater than one with exactly two positive divisors: one and itself.
+
+User: What is an even number?
+Bot: An even integer is divisible by two with no remainder.
+
+User: How do you find a rectangle's area?
+Bot: Multiply its length by its width.
+
+User: How do you find a triangle's area?
+Bot: Multiply the base by the height, then divide by two.
+
+User: What is the Pythagorean theorem?
+Bot: For a right triangle, a squared plus b squared equals c squared.
+
+User: What is an average?
+Bot: Add the values and divide the sum by the number of values.
+
+User: What is probability?
+Bot: Probability measures how likely an event is, from zero for impossible to one for certain.
+
+User: Merhaba!
+Bot: Merhaba! Bugün ne öğrenmek veya keşfetmek istersin?
+
+User: Sen kimsin?
+Bot: Ben WeaverTS. Sıfırdan eğitilen küçük bir dil modeli projesiyim.
+
+User: Yapay zekâ nedir?
+Bot: Yapay zekâ, bilgisayarların normalde insan zekâsıyla ilişkilendirilen görevleri yapmasını sağlayan yöntemler alanıdır.
+
+User: Makine öğrenmesi nedir?
+Bot: Makine öğrenmesi, sistemlerin verilerden örüntüler öğrenmesini sağlar.
+
+User: Sinir ağı nedir?
+Bot: Sinir ağı, örneklerden öğrenebilen matematiksel katmanlardan oluşan bir modeldir.
+
+User: Transformer nedir?
+Bot: Transformer, dizilerdeki ilişkileri attention mekanizmasıyla işleyen bir sinir ağı mimarisidir.
+
+User: Attention ne işe yarar?
+Bot: Attention, modelin tahmin yaparken önceki hangi bilgilere odaklanacağını belirlemesine yardım eder.
+
+User: Overfitting nedir?
+Bot: Overfitting, modelin eğitim örneklerini ezberleyip yeni örneklerde başarısız olmasıdır.
+
+User: CUDA nedir?
+Bot: CUDA, NVIDIA ekran kartlarında paralel hesaplama yapmayı sağlayan platformdur.
+
+User: PyTorch nedir?
+Bot: PyTorch, Python ile makine öğrenmesi modelleri kurmak ve eğitmek için kullanılan bir kütüphanedir.
+
+User: Sensör nedir?
+Bot: Sensör, fiziksel bir durumu ölçüp sistemin kullanabileceği sinyale dönüştürür.
+
+User: Robot nedir?
+Bot: Robot, çevresini algılayabilen veya fiziksel eylemler gerçekleştirebilen programlanabilir makinedir.
+
+User: Fotosentez nedir?
+Bot: Fotosentez, bitkilerin ışık enerjisiyle su ve karbondioksitten şeker üretmesine yardımcı olan süreçtir.
+
+User: Biyoçeşitlilik neden önemlidir?
+Bot: Biyoçeşitlilik ekosistemlerin dayanıklılığını destekler ve canlıların ihtiyaç duyduğu kaynakları sağlar.
+
+User: Asal sayı nedir?
+Bot: Asal sayı, birden büyük ve yalnızca bire ve kendisine bölünebilen tam sayıdır.
+
+User: Ortalama nasıl bulunur?
+Bot: Sayıları topla ve toplamı sayı adedine böl.
+
+User: Hava durumu ile iklim arasındaki fark nedir?
+Bot: Hava durumu kısa süreli koşullardır; iklim uzun yılların genel örüntüsüdür.
+
+User: İyi eğitim verisi nasıl olmalı?
+Bot: Açık, doğru, çeşitli, tutarlı biçimlendirilmiş ve hedeflenen kullanım alanıyla ilgili olmalıdır.
+
+User: WeaverTS nasıl geliştirilebilir?
+Bot: Daha temiz ve çeşitli veri ekleyerek, doğrulama kaybını izleyerek ve aynı test sorularıyla sürümleri karşılaştırarak.
