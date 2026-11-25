@@ -1,54 +1,104 @@
 # WeaverTS
 
-A from-scratch, character-level causal Transformer built with PyTorch. WeaverTS preserves the original `User:` / `Bot:` dialogue workflow: train from `train_data.txt`, save a checkpoint, then chat with it in the terminal.
+WeaverTS is a from-scratch, character-level causal Transformer training project built with PyTorch. It now supports selectable architectures from approximately 6M to 25M parameters, CUDA training optimizations, validation-based early stopping, and checkpoint export for terminal chat.
 
-> Educational project, not a production assistant. The included corpus is a starter sample for testing the pipeline; it is far too small to make a 6M-parameter model broadly knowledgeable or reliable.
+> **Important:** model capacity is not the same as model quality. The included 98-dialogue sample is only a pipeline smoke test; it is far too small to train a useful general-purpose language model. Larger presets need substantially more high-quality training data.
 
-## What it does
+## Model presets
 
-- Character-level next-character prediction with a causal Transformer.
-- **5,958,480 trainable parameters** with the included 73-character vocabulary (approximately 6M).
-- 256-character context, 7 Transformer blocks, 8 attention heads, 264-dimensional embeddings.
-- Fused scaled dot-product attention when supported by PyTorch.
-- Tied token/output embeddings.
-- Dialogue-level train/validation split; no artificial corpus duplication.
-- Reproducible shuffling, validation-loss reporting, gradient clipping, and CUDA mixed precision.
-- Checkpoints include model weights, vocabulary, and architecture configuration.
-- Temperature and top-k sampling during generation.
+Choose a preset with `--model-size`:
+
+| Preset | Architecture (width × layers) | Approx. parameters | Intended use |
+| --- | ---: | ---: | --- |
+| `6m` | 264 × 7 | 6M | Fast tests and iteration |
+| `10m` | 320 × 8 | 10M | Small experiments |
+| `15m` | 384 × 8 | 15M | Medium experiments |
+| `20m` | 448 × 8 | 20M | Larger local experiments |
+| `25m` | 512 × 8 | 25M | Largest supported preset |
+
+The exact parameter count depends on the vocabulary and is printed before training. All presets use 8 attention heads, a 4× MLP expansion, tied token/output embeddings, and a configurable context window.
+
+### Hardware guidance
+
+A 25M preset is a supported architecture, not a promise that every batch size and context length will fit every GPU. On a 4GB RTX 2050, start with:
+
+```bash
+python trainer.py --model-size 15m --batch-size 4
+```
+
+Then try `20m` and `25m` with a micro-batch of 2–4. If CUDA reports an out-of-memory error, lower `--batch-size` or `--block-size`. Gradient accumulation increases the effective batch size without requiring the entire effective batch to fit in VRAM:
+
+```bash
+python trainer.py --model-size 25m --batch-size 2 --grad-accumulation-steps 4
+```
+
+These are starting points; actual memory use depends on PyTorch, driver, context length, and other applications using the GPU.
+
+## What is optimized
+
+- CUDA FP16 automatic mixed precision (disable with `--no-amp`).
+- Fused AdamW when the installed PyTorch build supports it.
+- PyTorch scaled dot-product attention when available.
+- Training data and random batch indexing are kept on the selected device, avoiding repeated CPU-to-GPU batch transfers.
+- Configurable micro-batches and gradient accumulation.
+- Configurable evaluation frequency and evaluation batch count.
+- Validation-based early stopping; the best validation checkpoint is saved rather than blindly keeping the final step.
+- Training throughput reported as characters per second.
+- TF32 enabled for supported NVIDIA GPUs.
+- Existing character-level checkpoint structure remains loadable by `loader.py`.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `trainer.py` | Model definition, data preparation, training, evaluation, checkpoint export |
-| `loader.py` | Load a checkpoint and start interactive chat |
-| `train_data.txt` | Sample English and Turkish dialogue corpus |
-| `requirements.txt` | Python dependency |
+| `trainer.py` | Model definitions, presets, data preparation, training, evaluation, and checkpoint export |
+| `loader.py` | Load a checkpoint and chat in the terminal |
+| `train_data.txt` | Small English/Turkish starter corpus |
+| `requirements.txt` | PyTorch dependency |
 
 ## Setup
 
-Use Python 3.10+ and PyTorch 2.0+. Install a PyTorch build suitable for your OS/GPU from the official PyTorch installation selector, then:
+Use Python 3.10+ and PyTorch 2.3+. Install a PyTorch build appropriate for your operating system and NVIDIA driver from the official PyTorch installation selector, then install the project dependency:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
+Check that PyTorch sees your NVIDIA GPU:
+
+```bash
+python -c "import torch; print('PyTorch:', torch.__version__); print('CUDA:', torch.cuda.is_available()); print('GPU:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'not detected')"
+```
+
 ## Train
+
+Default 6M model:
 
 ```bash
 python trainer.py
 ```
 
-Default: 12,000 steps, batch size 16, context length 256, output `weaverts.pth`.
-
-Options:
+Train the largest preset:
 
 ```bash
-python trainer.py --steps 2000
-python trainer.py --batch-size 8
-python trainer.py --block-size 128
-python trainer.py --data train_data.txt --output experiment.pth
+python trainer.py --model-size 25m --batch-size 2 --grad-accumulation-steps 4
 ```
+
+Useful options:
+
+```bash
+python trainer.py --model-size 10m
+python trainer.py --model-size 15m --steps 6000
+python trainer.py --model-size 20m --batch-size 4 --block-size 192
+python trainer.py --model-size 25m --batch-size 2 --grad-accumulation-steps 4
+python trainer.py --eval-interval 250 --eval-iters 5
+python trainer.py --data train_data.txt --output experiment.pth
+python trainer.py --no-amp
+```
+
+Run `python trainer.py --help` to see every option.
+
+The trainer shuffles complete dialogue blocks before splitting train and validation data. It does not duplicate the corpus to make it appear larger. If validation loss stops improving for several evaluation rounds, training stops and the best validation checkpoint is saved.
 
 ## Chat
 
@@ -59,38 +109,34 @@ python loader.py --model experiment.pth --temperature 0.8 --top-k 40
 
 Type `exit` or `quit` to end the session.
 
-## Architecture
+## Data quality and limitations
 
-| Setting | Value |
-| --- | ---: |
-| Tokenization | Character-level |
-| Context | 256 characters |
-| Embedding width | 264 |
-| Transformer blocks | 7 |
-| Attention heads | 8 |
-| MLP width | 4 × embedding width |
-| Dropout | 0.10 |
-| Parameters with included vocabulary | 5,958,480 |
+The included corpus has only 98 dialogues. It is useful for checking that the pipeline runs, but training on it will cause severe overfitting—even with a small model. Increasing the parameter count will not fix this.
 
-The exact count changes with the character vocabulary. A 256-token context means about 256 characters here, not 256 words.
+For meaningful results:
+1. Add a large, diverse, carefully reviewed corpus relevant to the behavior you want.
+2. Remove exact and near-duplicate examples.
+3. Keep related conversations together when splitting data to reduce leakage.
+4. Track validation loss and inspect generated samples on a fixed set of prompts.
+5. Compare model sizes using the same dataset, token/context settings, and evaluation prompts.
 
-## Data quality matters
+WeaverTS currently uses **character-level tokenization**. That is simple and keeps the project self-contained, but it is inefficient for natural language: a 256-token context is roughly 256 characters, not 256 words. A subword tokenizer is a sensible next architectural milestone before attempting much larger language models.
 
-A larger parameter count does not guarantee better answers. The included 98 dialogues are a small smoke-test corpus. Training a 6M model only on this data will overfit and produce repetitive or inaccurate text. For meaningful results, expand it with many thousands of varied, carefully checked examples, remove duplicates, preserve a held-out evaluation set, and compare generations using the same prompts after each run. Never treat generated answers as verified facts.
+WeaverTS is an educational research project, not a production assistant. Generated text can be inaccurate or nonsensical and must not be treated as verified information.
 
-### Format
+## Dialogue format
 
-Separate conversations with one blank line:
+Separate conversations with one blank line and keep the `User:` / `Bot:` labels consistent:
 
 ```text
 User: Hi!
 Bot: Hello! What would you like to explore today?
 
 User: What is a transformer?
-Bot: A transformer is a neural network architecture that uses attention to process relationships in sequences.
+Bot: A transformer is a neural network architecture that uses attention to process sequences.
 ```
 
-Keep the `User:` and `Bot:` labels consistent. The vocabulary used during training is saved inside the checkpoint and reused by the loader.
+The vocabulary and architecture configuration are saved in each checkpoint and reused by the loader.
 
 ## License
 
