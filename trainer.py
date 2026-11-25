@@ -1,18 +1,28 @@
-"""Train WeaverTS: a compact character-level causal Transformer."""
+"""Train WeaverTS causal Transformers with selectable model sizes and CUDA optimizations."""
 import argparse
 import random
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import torch
 import torch.nn as nn
 from torch.nn import functional as F
 
-CONFIG = {
-    "block_size": 256, "n_embd": 264, "n_head": 8, "n_layer": 7,
-    "dropout": 0.10, "batch_size": 16, "learning_rate": 3e-4,
-    "weight_decay": 0.1, "training_steps": 12000, "eval_interval": 500,
-    "eval_iters": 30, "seed": 1337,
+# Widths/layers are chosen to keep the largest preset near 25M parameters
+# with the included character vocabulary. Exact counts are printed at runtime.
+PRESETS = {
+    "6m":  {"n_embd": 264, "n_head": 8, "n_layer": 7},
+    "10m": {"n_embd": 320, "n_head": 8, "n_layer": 8},
+    "15m": {"n_embd": 384, "n_head": 8, "n_layer": 8},
+    "20m": {"n_embd": 448, "n_head": 8, "n_layer": 8},
+    "25m": {"n_embd": 512, "n_head": 8, "n_layer": 8},
+}
+DEFAULTS = {
+    "block_size": 256, "dropout": 0.10, "batch_size": 8,
+    "learning_rate": 3e-4, "weight_decay": 0.1,
+    "training_steps": 12000, "eval_interval": 500,
+    "eval_iters": 10, "seed": 1337,
 }
 
 
@@ -49,7 +59,7 @@ class MLP(nn.Module):
         super().__init__()
         d = c["n_embd"]
         self.net = nn.Sequential(
-            nn.Linear(d, 4*d), nn.GELU(), nn.Linear(4*d, d),
+            nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d),
             nn.Dropout(c["dropout"]),
         )
 
@@ -102,16 +112,40 @@ class WeaverTS(nn.Module):
         return logits, loss
 
 
+def parameter_count(vocab_size, c):
+    model = WeaverTS(vocab_size, c)
+    count = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    del model
+    return count
+
+
 def main():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description="Train a WeaverTS model from scratch.")
     p.add_argument("--data", default="train_data.txt")
     p.add_argument("--output", default="weaverts.pth")
-    p.add_argument("--steps", type=int, default=CONFIG["training_steps"])
-    p.add_argument("--batch-size", type=int, default=CONFIG["batch_size"])
-    p.add_argument("--block-size", type=int, default=CONFIG["block_size"])
+    p.add_argument("--model-size", choices=PRESETS, default="6m",
+                   help="Architecture preset: 6m, 10m, 15m, 20m, or 25m.")
+    p.add_argument("--steps", type=int, default=DEFAULTS["training_steps"])
+    p.add_argument("--batch-size", type=int, default=DEFAULTS["batch_size"])
+    p.add_argument("--block-size", type=int, default=DEFAULTS["block_size"])
+    p.add_argument("--grad-accumulation-steps", type=int, default=1)
+    p.add_argument("--eval-interval", type=int, default=DEFAULTS["eval_interval"])
+    p.add_argument("--eval-iters", type=int, default=DEFAULTS["eval_iters"])
+    p.add_argument("--learning-rate", type=float, default=DEFAULTS["learning_rate"])
+    p.add_argument("--dropout", type=float, default=DEFAULTS["dropout"])
+    p.add_argument("--no-amp", action="store_true", help="Disable CUDA FP16 mixed precision.")
+    p.add_argument("--no-fused-optimizer", action="store_true")
     args = p.parse_args()
-    c = dict(CONFIG, training_steps=args.steps, batch_size=args.batch_size,
-             block_size=args.block_size)
+
+    if min(args.steps, args.batch_size, args.block_size, args.grad_accumulation_steps,
+           args.eval_interval, args.eval_iters) < 1:
+        p.error("steps, batch size, block size, accumulation, and evaluation settings must be positive.")
+    c = dict(DEFAULTS, **PRESETS[args.model_size])
+    c.update(block_size=args.block_size, batch_size=args.batch_size,
+             training_steps=args.steps, eval_interval=args.eval_interval,
+             eval_iters=args.eval_iters, learning_rate=args.learning_rate,
+             dropout=args.dropout, model_size=args.model_size,
+             grad_accumulation_steps=args.grad_accumulation_steps)
     if c["n_embd"] % c["n_head"]:
         raise ValueError("Embedding width must be divisible by attention heads.")
 
@@ -120,11 +154,18 @@ def main():
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(c["seed"])
         device = torch.device("cuda")
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.set_float32_matmul_precision("high")
     elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
         device = torch.device("mps")
     else:
         device = torch.device("cpu")
-    print(f"WeaverTS trainer | device={device}")
+    amp = device.type == "cuda" and not args.no_amp
+    print(f"WeaverTS trainer | device={device} | model={args.model_size} | AMP={'FP16' if amp else 'off'}")
+    if device.type == "cuda":
+        props = torch.cuda.get_device_properties(device)
+        print(f"GPU: {props.name} | VRAM: {props.total_memory / 1024**3:.2f} GiB")
 
     raw = Path(args.data).read_text(encoding="utf-8").strip()
     dialogues = [s.strip() for s in raw.split("\n\n") if s.strip()]
@@ -136,66 +177,112 @@ def main():
     val_text = "\n\n".join(dialogues[cut:]) + "\n\n"
     chars = sorted(set(train_text + val_text))
     stoi = {ch: i for i, ch in enumerate(chars)}
-    encode = lambda s: [stoi[ch] for ch in s]
-    train = torch.tensor(encode(train_text), dtype=torch.long)
-    val = torch.tensor(encode(val_text), dtype=torch.long)
+    train = torch.tensor([stoi[ch] for ch in train_text], dtype=torch.long, device=device)
+    val = torch.tensor([stoi[ch] for ch in val_text], dtype=torch.long, device=device)
     if min(len(train), len(val)) <= c["block_size"] + 1:
         raise SystemExit("Train and validation text must each exceed block-size + 1 characters.")
 
+    offsets = torch.arange(c["block_size"], device=device)
     def batch(source):
-        starts = torch.randint(len(source) - c["block_size"] - 1, (c["batch_size"],))
-        x = torch.stack([source[i:i+c["block_size"]] for i in starts]).to(device)
-        y = torch.stack([source[i+1:i+c["block_size"]+1] for i in starts]).to(device)
-        return x, y
+        starts = torch.randint(len(source) - c["block_size"] - 1,
+                               (c["batch_size"],), device=device)
+        positions = starts[:, None] + offsets[None, :]
+        return source[positions], source[positions + 1]
 
     model = WeaverTS(len(chars), c).to(device)
     n_params = sum(x.numel() for x in model.parameters() if x.requires_grad)
-    print(f"Parameters: {n_params:,} ({n_params/1e6:.2f}M)")
-    print(f"Dialogues: {len(dialogues)} | train: {cut} | validation: {len(dialogues)-cut}")
-    print(f"Vocabulary: {len(chars)} characters | train chars: {len(train):,} | val chars: {len(val):,}")
-    optimizer = torch.optim.AdamW(model.parameters(), lr=c["learning_rate"],
-                                  weight_decay=c["weight_decay"])
-    amp = device.type == "cuda"
-    scaler = torch.cuda.amp.GradScaler(enabled=amp)
+    print(f"Parameters: {n_params:,} ({n_params / 1e6:.2f}M)")
+    print(f"Corpus: {len(dialogues)} dialogues | train={len(train):,} chars | val={len(val):,} chars")
+    print(f"Vocabulary: {len(chars)} characters | batch={c['batch_size']} | context={c['block_size']} "
+          f"| accumulation={c['grad_accumulation_steps']}")
+
+    optimizer_kwargs = {"lr": c["learning_rate"], "weight_decay": c["weight_decay"]}
+    if device.type == "cuda" and not args.no_fused_optimizer:
+        try:
+            optimizer = torch.optim.AdamW(model.parameters(), **optimizer_kwargs, fused=True)
+            print("Optimizer: fused AdamW")
+        except (TypeError, RuntimeError):
+            optimizer = torch.optim.AdamW(model.parameters(), **optimizer_kwargs)
+            print("Optimizer: AdamW (fused unavailable)")
+    else:
+        optimizer = torch.optim.AdamW(model.parameters(), **optimizer_kwargs)
+        print("Optimizer: AdamW")
+    scaler = torch.amp.GradScaler("cuda", enabled=amp) if device.type == "cuda" else None
+    autocast = (lambda: torch.amp.autocast("cuda", dtype=torch.float16, enabled=True)) if amp else nullcontext
 
     @torch.no_grad()
     def evaluate():
         model.eval()
-        result = {}
+        results = {}
         for name, source in (("train", train), ("val", val)):
             losses = []
             for _ in range(c["eval_iters"]):
                 x, y = batch(source)
-                with torch.cuda.amp.autocast(enabled=amp):
+                with autocast():
                     _, loss = model(x, y)
-                losses.append(loss.item())
-            result[name] = sum(losses) / len(losses)
+                losses.append(loss.float().item())
+            results[name] = sum(losses) / len(losses)
         model.train()
-        return result
+        return results
 
-    started = time.time()
+    best_val = float("inf")
+    best_state = None
+    bad_evaluations = 0
+    patience = 8
+    started = time.perf_counter()
+    optimizer.zero_grad(set_to_none=True)
     model.train()
     for step in range(c["training_steps"]):
-        x, y = batch(train)
-        optimizer.zero_grad(set_to_none=True)
-        with torch.cuda.amp.autocast(enabled=amp):
-            _, loss = model(x, y)
-        scaler.scale(loss).backward()
-        scaler.unscale_(optimizer)
+        accumulated_loss = 0.0
+        for _ in range(c["grad_accumulation_steps"]):
+            x, y = batch(train)
+            with autocast():
+                _, loss = model(x, y)
+                scaled_loss = loss / c["grad_accumulation_steps"]
+            if scaler is not None:
+                scaler.scale(scaled_loss).backward()
+            else:
+                scaled_loss.backward()
+            accumulated_loss += loss.detach().float().item()
+        if scaler is not None:
+            scaler.unscale_(optimizer)
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        scaler.step(optimizer)
-        scaler.update()
-        if step % c["eval_interval"] == 0 or step == c["training_steps"] - 1:
-            stats = evaluate()
-            print(f"step {step:5d}/{c['training_steps']} | train {stats['train']:.4f} "
-                  f"| val {stats['val']:.4f} | {time.time()-started:.1f}s")
+        if scaler is not None:
+            scaler.step(optimizer)
+            scaler.update()
+        else:
+            optimizer.step()
+        optimizer.zero_grad(set_to_none=True)
 
+        if step % c["eval_interval"] == 0 or step == c["training_steps"] - 1:
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+            stats = evaluate()
+            elapsed = time.perf_counter() - started
+            tokens = (step + 1) * c["batch_size"] * c["block_size"] * c["grad_accumulation_steps"]
+            rate = tokens / max(elapsed, 1e-9)
+            print(f"step {step + 1:5d}/{c['training_steps']} | "
+                  f"train {stats['train']:.4f} | val {stats['val']:.4f} | "
+                  f"{rate:,.0f} chars/s | {elapsed:.1f}s")
+            if stats["val"] < best_val:
+                best_val = stats["val"]
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                bad_evaluations = 0
+            else:
+                bad_evaluations += 1
+                if bad_evaluations >= patience:
+                    print(f"Early stopping: validation did not improve for {patience} evaluations.")
+                    break
+
+    if best_state is not None:
+        model.load_state_dict(best_state)
     checkpoint = {
-        "model_state_dict": model.cpu().state_dict(),
+        "model_state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
         "chars": chars, "config": c, "parameter_count": n_params,
-        "format_version": 2,
+        "format_version": 3, "best_validation_loss": best_val,
     }
     torch.save(checkpoint, args.output)
+    print(f"Best validation loss: {best_val:.4f}")
     print(f"Checkpoint saved: {args.output}")
 
 
