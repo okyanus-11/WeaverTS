@@ -1,5 +1,11 @@
 # WeaverTS
 
+<p>
+  <img src="https://github.com/okyanus-11/WeaverTS/actions/workflows/tests.yml/badge.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/PyTorch-2.3%2B-EE4C2C?style=flat-square&logo=pytorch&logoColor=white" alt="PyTorch 2.3+">
+</p>
+
 WeaverTS is a from-scratch, character-level causal Transformer training project built with PyTorch. It now supports selectable architectures from approximately 6M to 25M parameters, CUDA training optimizations, validation-based early stopping, and checkpoint export for terminal chat.
 
 > **Important:** model capacity is not the same as model quality. The included 98-dialogue sample is only a pipeline smoke test; it is far too small to train a useful general-purpose language model. Larger presets need substantially more high-quality training data.
@@ -46,6 +52,17 @@ These are starting points; actual memory use depends on PyTorch, driver, context
 - Training throughput reported as characters per second.
 - TF32 enabled for supported NVIDIA GPUs.
 - Existing character-level checkpoint structure remains loadable by `loader.py`.
+
+## Tests
+
+Run the lightweight model tests with:
+
+```bash
+python -m pip install pytest
+python -m pytest -q
+```
+
+The GitHub Actions workflow runs these checks on pushes and pull requests to `main`.
 
 ## Files
 
