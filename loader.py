@@ -6,6 +6,8 @@ import torch
 import torch.nn as nn
 from torch.nn import functional as F
 
+from tokenizer import BPETokenizer
+
 
 class Attention(nn.Module):
     def __init__(self, c):
@@ -80,7 +82,7 @@ class WeaverTS(nn.Module):
 def generate(model, prompt, encode, decode, device, max_chars, temperature, top_k):
     ids = encode(prompt) or [0]
     idx = torch.tensor([ids], dtype=torch.long, device=device)
-    output = []
+    output_ids = []
     for _ in range(max_chars):
         logits = model(idx[:, -model.config["block_size"]:])[:, -1, :]
         logits = logits / max(temperature, 1e-4)
@@ -90,11 +92,11 @@ def generate(model, prompt, encode, decode, device, max_chars, temperature, top_
             logits = logits.masked_fill(logits < cutoff, float("-inf"))
         next_id = torch.multinomial(F.softmax(logits, dim=-1), 1)
         idx = torch.cat((idx, next_id), dim=1)
-        char = decode([next_id.item()])
-        output.append(char)
-        if char == "\n" and len(output) > 12:
+        output_ids.append(next_id.item())
+        generated = decode(output_ids)
+        if "\n" in generated and len(output_ids) > 12:
             break
-    return "".join(output).strip()
+    return decode(output_ids).split("\n", 1)[0].strip()
 
 
 def main():
@@ -102,7 +104,8 @@ def main():
     p.add_argument("--model", default="weaverts.pth")
     p.add_argument("--temperature", type=float, default=0.8)
     p.add_argument("--top-k", type=int, default=40)
-    p.add_argument("--max-new-chars", type=int, default=240)
+    p.add_argument("--max-new-tokens", "--max-new-chars", dest="max_new_tokens", type=int, default=240,
+                   help="Maximum generated tokens (legacy --max-new-chars alias).")
     args = p.parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else
         "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available()
@@ -110,11 +113,22 @@ def main():
     if not Path(args.model).is_file():
         raise SystemExit(f"Checkpoint not found: {args.model}. Run python trainer.py first.")
     checkpoint = torch.load(args.model, map_location="cpu", weights_only=True)
-    chars, c = checkpoint["chars"], checkpoint["config"]
-    stoi, itos = {ch:i for i,ch in enumerate(chars)}, {i:ch for i,ch in enumerate(chars)}
-    encode = lambda s: [stoi[ch] for ch in s if ch in stoi]
-    decode = lambda ids: "".join(itos[i] for i in ids)
-    model = WeaverTS(len(chars), c)
+    c = checkpoint["config"]
+    tokenizer_data = checkpoint.get("tokenizer")
+    if tokenizer_data and tokenizer_data.get("type") == "bpe":
+        tokenizer = BPETokenizer.from_dict(tokenizer_data)
+        encode, decode = tokenizer.encode, tokenizer.decode
+        vocab_size = len(tokenizer.vocab)
+        tokenizer_name = "BPE"
+    else:
+        # Backwards compatibility for format v3 and earlier character checkpoints.
+        chars = checkpoint["chars"]
+        stoi, itos = {ch:i for i,ch in enumerate(chars)}, {i:ch for i,ch in enumerate(chars)}
+        encode = lambda text: [stoi[ch] for ch in text if ch in stoi]
+        decode = lambda ids: "".join(itos[i] for i in ids)
+        vocab_size = len(chars)
+        tokenizer_name = "character-level"
+    model = WeaverTS(vocab_size, c)
     model.load_state_dict(checkpoint["model_state_dict"])
     model.to(device).eval()
     print(f"WeaverTS ready | {device} | {checkpoint.get('parameter_count', sum(p.numel() for p in model.parameters())):,} parameters")
@@ -133,7 +147,7 @@ def main():
             continue
         prompt = history + f"User: {user}\nBot:"
         answer = generate(model, prompt, encode, decode, device,
-                          args.max_new_chars, args.temperature, args.top_k)
+                          args.max_new_tokens, args.temperature, args.top_k)
         print(f"Bot: {answer}\n")
         history = (prompt + answer + "\n\n")[-c["block_size"]:]
 
