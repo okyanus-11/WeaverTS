@@ -189,9 +189,9 @@ def main():
         tokenizer_data = tokenizer.to_dict()
         chars = None
     else:
-        chars = sorted(set(train_text))
+        chars = sorted(set(train_text + val_text))
         stoi = {ch: i for i, ch in enumerate(chars)}
-        encode = lambda text: [stoi.get(ch, 0) for ch in text]
+        encode = lambda text: [stoi[ch] for ch in text]
         vocab_size = len(chars)
         tokenizer_data = None
     train = torch.tensor(encode(train_text), dtype=torch.long, device=device)
