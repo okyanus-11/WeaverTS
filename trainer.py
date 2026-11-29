@@ -9,6 +9,8 @@ import torch
 import torch.nn as nn
 from torch.nn import functional as F
 
+from tokenizer import BPETokenizer
+
 # Widths/layers are chosen to keep the largest preset near 25M parameters
 # with the included character vocabulary. Exact counts are printed at runtime.
 PRESETS = {
@@ -133,6 +135,8 @@ def main():
     p.add_argument("--eval-iters", type=int, default=DEFAULTS["eval_iters"])
     p.add_argument("--learning-rate", type=float, default=DEFAULTS["learning_rate"])
     p.add_argument("--dropout", type=float, default=DEFAULTS["dropout"])
+    p.add_argument("--tokenizer", choices=("bpe", "char"), default="bpe", help="Tokenizer type.")
+    p.add_argument("--vocab-size", type=int, default=512, help="Maximum BPE vocabulary size.")
     p.add_argument("--no-amp", action="store_true", help="Disable CUDA FP16 mixed precision.")
     p.add_argument("--no-fused-optimizer", action="store_true")
     args = p.parse_args()
@@ -167,6 +171,8 @@ def main():
         props = torch.cuda.get_device_properties(device)
         print(f"GPU: {props.name} | VRAM: {props.total_memory / 1024**3:.2f} GiB")
 
+    if args.vocab_size < 2:
+        p.error("--vocab-size must be at least 2.")
     raw = Path(args.data).read_text(encoding="utf-8").strip()
     dialogues = [s.strip() for s in raw.split("\n\n") if s.strip()]
     if len(dialogues) < 10:
@@ -175,12 +181,23 @@ def main():
     cut = int(0.9 * len(dialogues))
     train_text = "\n\n".join(dialogues[:cut]) + "\n\n"
     val_text = "\n\n".join(dialogues[cut:]) + "\n\n"
-    chars = sorted(set(train_text + val_text))
-    stoi = {ch: i for i, ch in enumerate(chars)}
-    train = torch.tensor([stoi[ch] for ch in train_text], dtype=torch.long, device=device)
-    val = torch.tensor([stoi[ch] for ch in val_text], dtype=torch.long, device=device)
+    tokenizer = None
+    if args.tokenizer == "bpe":
+        tokenizer = BPETokenizer.train([train_text], vocab_size=args.vocab_size)
+        encode = tokenizer.encode
+        vocab_size = len(tokenizer.vocab)
+        tokenizer_data = tokenizer.to_dict()
+        chars = None
+    else:
+        chars = sorted(set(train_text))
+        stoi = {ch: i for i, ch in enumerate(chars)}
+        encode = lambda text: [stoi.get(ch, 0) for ch in text]
+        vocab_size = len(chars)
+        tokenizer_data = None
+    train = torch.tensor(encode(train_text), dtype=torch.long, device=device)
+    val = torch.tensor(encode(val_text), dtype=torch.long, device=device)
     if min(len(train), len(val)) <= c["block_size"] + 1:
-        raise SystemExit("Train and validation text must each exceed block-size + 1 characters.")
+        raise SystemExit("Encoded train and validation data must each exceed block-size + 1 tokens.")
 
     offsets = torch.arange(c["block_size"], device=device)
     def batch(source):
@@ -189,11 +206,11 @@ def main():
         positions = starts[:, None] + offsets[None, :]
         return source[positions], source[positions + 1]
 
-    model = WeaverTS(len(chars), c).to(device)
+    model = WeaverTS(vocab_size, c).to(device)
     n_params = sum(x.numel() for x in model.parameters() if x.requires_grad)
     print(f"Parameters: {n_params:,} ({n_params / 1e6:.2f}M)")
-    print(f"Corpus: {len(dialogues)} dialogues | train={len(train):,} chars | val={len(val):,} chars")
-    print(f"Vocabulary: {len(chars)} characters | batch={c['batch_size']} | context={c['block_size']} "
+    print(f"Corpus: {len(dialogues)} dialogues | train={len(train):,} tokens | val={len(val):,} tokens")
+    print(f"Vocabulary: {vocab_size} {args.tokenizer} tokens | batch={c['batch_size']} | context={c['block_size']} "
           f"| accumulation={c['grad_accumulation_steps']}")
 
     optimizer_kwargs = {"lr": c["learning_rate"], "weight_decay": c["weight_decay"]}
@@ -263,7 +280,7 @@ def main():
             rate = tokens / max(elapsed, 1e-9)
             print(f"step {step + 1:5d}/{c['training_steps']} | "
                   f"train {stats['train']:.4f} | val {stats['val']:.4f} | "
-                  f"{rate:,.0f} chars/s | {elapsed:.1f}s")
+                  f"{rate:,.0f} tokens/s | {elapsed:.1f}s")
             if stats["val"] < best_val:
                 best_val = stats["val"]
                 best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -278,8 +295,9 @@ def main():
         model.load_state_dict(best_state)
     checkpoint = {
         "model_state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
-        "chars": chars, "config": c, "parameter_count": n_params,
-        "format_version": 3, "best_validation_loss": best_val,
+        "config": c, "parameter_count": n_params,
+        "tokenizer": tokenizer_data, "chars": chars,
+        "format_version": 4, "best_validation_loss": best_val,
     }
     torch.save(checkpoint, args.output)
     print(f"Best validation loss: {best_val:.4f}")
