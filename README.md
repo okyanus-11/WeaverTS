@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/PyTorch-2.3%2B-EE4C2C?style=flat-square&logo=pytorch&logoColor=white" alt="PyTorch 2.3+">
 </p>
 
-WeaverTS is a from-scratch, character-level causal Transformer training project built with PyTorch. It now supports selectable architectures from approximately 6M to 25M parameters, CUDA training optimizations, validation-based early stopping, and checkpoint export for terminal chat.
+WeaverTS is a from-scratch causal Transformer training project built with PyTorch. It supports a self-contained, corpus-trained BPE tokenizer by default, an optional legacy character tokenizer, selectable architectures from approximately 6M to 25M parameters, CUDA training optimizations, validation-based early stopping, and checkpoint export for terminal chat.
 
 > **Important:** model capacity is not the same as model quality. The included 98-dialogue sample is only a pipeline smoke test; it is far too small to train a useful general-purpose language model. Larger presets need substantially more high-quality training data.
 
@@ -49,7 +49,9 @@ These are starting points; actual memory use depends on PyTorch, driver, context
 - Configurable micro-batches and gradient accumulation.
 - Configurable evaluation frequency and evaluation batch count.
 - Validation-based early stopping; the best validation checkpoint is saved rather than blindly keeping the final step.
-- Training throughput reported as characters per second.
+- Training throughput reported as tokens per second.
+- A Unicode character-initialized BPE tokenizer trained only on the training split; no external tokenizer package or pretrained vocabulary is required.
+- Tokenizer metadata is stored in new checkpoints, while the loader remains compatible with older character-level checkpoints.
 - TF32 enabled for supported NVIDIA GPUs.
 - Existing character-level checkpoint structure remains loadable by `loader.py`.
 
@@ -69,7 +71,8 @@ The GitHub Actions workflow runs these checks on pushes and pull requests to `ma
 | File | Purpose |
 | --- | --- |
 | `trainer.py` | Model definitions, presets, data preparation, training, evaluation, and checkpoint export |
-| `loader.py` | Load a checkpoint and chat in the terminal |
+| `loader.py` | Load a BPE or legacy character checkpoint and chat in the terminal |
+| `tokenizer.py` | Train, serialize, encode, and decode the self-contained BPE tokenizer |
 | `train_data.txt` | Small English/Turkish starter corpus |
 | `requirements.txt` | PyTorch dependency |
 
@@ -111,6 +114,8 @@ python trainer.py --model-size 25m --batch-size 2 --grad-accumulation-steps 4
 python trainer.py --eval-interval 250 --eval-iters 5
 python trainer.py --data train_data.txt --output experiment.pth
 python trainer.py --no-amp
+python trainer.py --tokenizer bpe --vocab-size 512
+python trainer.py --tokenizer char  # legacy character-level training
 ```
 
 Run `python trainer.py --help` to see every option.
@@ -137,7 +142,7 @@ For meaningful results:
 4. Track validation loss and inspect generated samples on a fixed set of prompts.
 5. Compare model sizes using the same dataset, token/context settings, and evaluation prompts.
 
-WeaverTS currently uses **character-level tokenization**. That is simple and keeps the project self-contained, but it is inefficient for natural language: a 256-token context is roughly 256 characters, not 256 words. A subword tokenizer is a sensible next architectural milestone before attempting much larger language models.
+WeaverTS uses **corpus-trained BPE tokenization by default**. It begins with Unicode characters and learns frequent adjacent-symbol merges from the training split. This is a compact, self-contained subword tokenizer—not byte-level BPE and not the pretrained `tiktoken` vocabulary. The vocabulary size is controlled with `--vocab-size` (default: 512). A 256-token context can therefore represent substantially more text than 256 characters, depending on the learned merges. Use `--tokenizer char` to train a legacy character-level model. New checkpoints store their tokenizer metadata; `loader.py` also continues to load older character-level checkpoints.
 
 WeaverTS is an educational research project, not a production assistant. Generated text can be inaccurate or nonsensical and must not be treated as verified information.
 
@@ -153,7 +158,7 @@ User: What is a transformer?
 Bot: A transformer is a neural network architecture that uses attention to process sequences.
 ```
 
-The vocabulary and architecture configuration are saved in each checkpoint and reused by the loader.
+The tokenizer vocabulary, merge rules, and architecture configuration are saved in each BPE checkpoint and reused by the loader. Legacy character checkpoints continue to use their saved character vocabulary.
 
 ## License
 
