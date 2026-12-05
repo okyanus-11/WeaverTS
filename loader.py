@@ -132,7 +132,7 @@ def main():
     model.load_state_dict(checkpoint["model_state_dict"])
     model.to(device).eval()
     print(f"WeaverTS ready | {device} | {checkpoint.get('parameter_count', sum(p.numel() for p in model.parameters())):,} parameters")
-    print("Character-level model. Type 'exit' to quit.\n")
+    print(f"{tokenizer_name} model. Type 'exit' to quit.\n")
     history = ""
     while True:
         try:
